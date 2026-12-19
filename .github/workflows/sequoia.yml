@@ -1,0 +1,34 @@
+name: Sequoia ARM64 compatibility
+'on': workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: macos-build
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+    timeout-minutes: 180
+    steps:
+      - name: Fetch CI script
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Validate Apple SDK and Metal
+        run: bash ci/build.sh tools
+      - name: Fetch pinned source and dependencies
+        run: bash ci/build.sh source
+      - name: Target Sequoia and test the C++ runtime
+        run: bash ci/sequoia.sh configure
+      - name: Compile MetalFX and SwiftUI for macOS 15
+        run: bash ci/sequoia.sh preflight
+      - name: Compile and package on Sequoia
+        run: bash ci/build.sh build
+      - name: Verify architecture, signatures and deployment targets
+        run: bash ci/build.sh verify
+      - name: Load the runtime and Metal plugin on Sequoia without game data
+        run: bash ci/sequoia.sh smoke
