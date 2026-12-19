@@ -55,7 +55,38 @@ CPP
       xcrun vtool -show-build "$bin/$name" | grep -E 'minos|sdk'
       otool -L "$bin/$name" | grep -E 'libc\+\+|librex|libunwind|Metal' || true
     done
-    # Test the package without Homebrew fallback paths. Run a tiny loader
+    # A deliberately unknown diagnostics category exits in the real main()
+    # before the SDL window and any game data access. Require the exact
+    # diagnostic so a loader error cannot be mistaken for a passing test.
+    python3 - "$bin" <<'PY'
+from pathlib import Path
+import subprocess
+import sys
+import time
+
+bin_dir = Path(sys.argv[1]).resolve()
+cmd = [bin_dir / "Liberty Recompiled", "--diagnostics", "--diagnostics_categories=ci_probe"]
+test = subprocess.run(cmd, capture_output=True, timeout=30)
+if test.returncode != 1 or b"diagnostics: unknown diagnostics category: ci_probe" not in test.stderr:
+    print(test.stderr.decode(errors="replace")[-1200:])
+    raise SystemExit(f"Unexpected result from the command line probe: {test.returncode}")
+print("Entered main and verified the expected argument validation response")
+launcher = subprocess.Popen([bin_dir / "Liberty Launcher"], stdout=subprocess.DEVNULL)
+try:
+    time.sleep(8)
+    if launcher.poll() is not None:
+        raise SystemExit(f"Launcher exited too early: {launcher.returncode}")
+    print("Launcher stayed running for 8 seconds without game data")
+finally:
+    if launcher.poll() is None:
+        launcher.terminate()
+        try:
+            launcher.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            launcher.kill()
+            launcher.wait()
+PY
+    # Run a tiny loader
     # beside a disposable copy so @executable_path resolves as in the app.
     cp -R "$app/Contents" "$work/probe-contents"
     cd "$work/probe-contents/MacOS"
@@ -64,7 +95,7 @@ CPP
 #include <stdio.h>
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; ++i) {
-    if (!dlopen(argv[i], RTLD_NOW | RTLD_LOCAL)) {
+    if (!dlopen(argv[i], RTLD_NOW | RTLD_GLOBAL)) {
       fprintf(stderr, "%s\n", dlerror());
       return 1;
     }

@@ -69,7 +69,7 @@ case "$1" in
     app='out/build/macos-release/LibertyRecomp/Liberty Recompiled.app'
     test -d "$app"
     codesign --verify --deep --strict "$app"
-    lipo -verify_arch arm64 "$app/Contents/MacOS/Liberty Recompiled"
+    lipo "$app/Contents/MacOS/Liberty Recompiled" -verify_arch arm64
     minimum=$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")
     du -sh "$app"
     printf 'Verified ARM64 build of %s. Minimum macOS version is %s.\n' "$revision" "$minimum" >> "$GITHUB_STEP_SUMMARY"
