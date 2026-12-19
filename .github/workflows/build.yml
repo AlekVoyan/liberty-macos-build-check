@@ -9,12 +9,20 @@ concurrency:
 jobs:
   release:
     if: github.event.repository.private == false && github.ref == 'refs/heads/main'
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 180
     steps:
       - name: Fetch CI script
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Compile and verify in the disposable workspace
-        run: bash ci/build.sh
+      - name: Validate Apple SDK and Metal
+        run: bash ci/build.sh tools
+      - name: Fetch pinned source and dependencies
+        run: bash ci/build.sh source
+      - name: Configure ARM64 Release
+        run: bash ci/build.sh configure
+      - name: Compile and package
+        run: bash ci/build.sh build
+      - name: Verify architecture and minimum OS
+        run: bash ci/build.sh verify
