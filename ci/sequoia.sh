@@ -12,6 +12,8 @@ app="$out/LibertyRecomp/Liberty Recompiled.app"
 
 case "$1" in
   configure)
+    xcrun clang++ -std=c++20 -Wall -Wextra -Werror "$GITHUB_WORKSPACE/ci/test_stick.cpp" -o "$work/stick-check"
+    "$work/stick-check" "$work/sample-profile"
     python3 "$GITHUB_WORKSPACE/ci/sequoia.py"
     git diff --stat
     export MACOSX_DEPLOYMENT_TARGET=15.0

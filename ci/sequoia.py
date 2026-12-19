@@ -40,3 +40,31 @@ replace(fx, "          [MTLFXFrameInterpolatorDescriptor supportsDevice:device] 
 replace(fx, "  if (!device || !iw || !ih || g_denoiser_failed.load",
         "  if (@available(macOS 26.0, *)) {} else { return false; }\n"
         "  if (!device || !iw || !ih || g_denoiser_failed.load")
+
+
+# Controller compatibility: read a serial-specific profile once at hotplug.
+sdk = Path("glue/rexglue-sdk-main")
+driver = sdk / "src/input/sdl/sdl_input_driver.cpp"
+state = sdk / "include/rex/input/sdl/sdl_input_driver.h"
+(driver.parent / "liberty_right_stick.h").write_bytes(
+    Path(__file__).with_name("right_stick.h").read_bytes())
+replace(driver, '#include "sdl_axis_policy.h"',
+        '#include "sdl_axis_policy.h"\n#include "liberty_right_stick.h"')
+replace(state, "    SDL_Gamepad* sdl = nullptr;",
+        "    SDL_Gamepad* sdl = nullptr;\n    int right_stick_percent = 0;")
+replace(driver, "    state.sdl = controller;",
+        """    state.sdl = controller;
+    state.right_stick_percent = liberty_pad::RightStickPercent(
+        serial, std::getenv("LIBERTY_RIGHT_STICK_PROFILE"));
+    if (state.right_stick_percent > 0) {
+      REXLOG_INFO("Local right-stick dead zone: {}% for player-index={}",
+                  state.right_stick_percent, user_id);
+    }""")
+anchor = "  polled.thumb_ry = ToXInputThumbY(SDL_GetGamepadAxis(state.sdl, SDL_GAMEPAD_AXIS_RIGHTY));"
+replace(driver, anchor, anchor + """
+  if (liberty_pad::CenterRightStick(state.right_stick_percent,
+                                  static_cast<int16_t>(polled.thumb_rx),
+                                  static_cast<int16_t>(polled.thumb_ry))) {
+    polled.thumb_rx = 0;
+    polled.thumb_ry = 0;
+  }""")

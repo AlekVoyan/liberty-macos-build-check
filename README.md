@@ -15,3 +15,10 @@ repository can be downloaded by other readers, so never supply a secret key
 or passphrase. Keep the corresponding identity off GitHub.
 
 No workflow creates a release or uploads a plaintext app or game files.
+
+The Sequoia build also supports a local, opt-in right-stick profile. Set
+`LIBERTY_RIGHT_STICK_PROFILE` to a private text file on the target machine.
+Line one contains the exact SDL controller serial and line two an integer
+percentage from 1 to 99. The gate is radial and only affects the matching
+controller. Profiles are read each time a controller connects. Missing or
+invalid settings leave input unchanged. Keep device identifiers local.
