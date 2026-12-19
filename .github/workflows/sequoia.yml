@@ -1,5 +1,12 @@
 name: Sequoia ARM64 compatibility
-'on': workflow_dispatch
+'on':
+  workflow_dispatch:
+    inputs:
+      recipient:
+        description: Optional one-time age public recipient for encrypted delivery
+        required: false
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -20,6 +27,17 @@ jobs:
           persist-credentials: false
       - name: Validate Apple SDK and Metal
         run: bash ci/build.sh tools
+      - name: Check optional delivery recipient
+        if: inputs.recipient != ''
+        env:
+          AGE_RECIPIENT: ${{ inputs.recipient }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          set -euo pipefail
+          [[ "$AGE_RECIPIENT" =~ ^age1[a-z0-9]{58}$ ]]
+          brew install age
+          printf 'check' | age -r "$AGE_RECIPIENT" > /dev/null
       - name: Fetch pinned source and dependencies
         run: bash ci/build.sh source
       - name: Target Sequoia and test the C++ runtime
@@ -32,3 +50,25 @@ jobs:
         run: bash ci/build.sh verify
       - name: Load the runtime and Metal plugin on Sequoia without game data
         run: bash ci/sequoia.sh smoke
+      - name: Encrypt the verified app on the runner
+        if: inputs.recipient != ''
+        env:
+          AGE_RECIPIENT: ${{ inputs.recipient }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/liberty-check/upstream/out/build/macos-release/LibertyRecomp"
+          test -d 'Liberty Recompiled.app'
+          umask 077
+          COPYFILE_DISABLE=1 /usr/bin/tar -czf - 'Liberty Recompiled.app' |
+            age -r "$AGE_RECIPIENT" -o "$RUNNER_TEMP/transfer.tar.gz.age"
+          head -n 1 "$RUNNER_TEMP/transfer.tar.gz.age" | grep -Fx 'age-encryption.org/v1'
+          shasum -a 256 "$RUNNER_TEMP/transfer.tar.gz.age"
+      - name: Keep ciphertext only for up to one day
+        if: inputs.recipient != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: sequoia-encrypted
+          path: ${{ runner.temp }}/transfer.tar.gz.age
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
